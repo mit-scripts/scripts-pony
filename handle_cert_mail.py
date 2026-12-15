@@ -66,7 +66,7 @@ def main():
                         (
                             ldap.MOD_REPLACE,
                             "scriptsVhostCertificateKeyFile",
-                            "scripts-2048.key",
+                            "scripts-3072.key",
                         ),
                     ],
                 )
