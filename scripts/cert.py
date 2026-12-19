@@ -152,11 +152,26 @@ class MyHTMLParser(HTMLParser):
     def handle_data(self, data):
         self.urls.update(URL_RE.findall(data))
 
+def extract_certinext_zip(fh):
+    with zipfile.ZipFile(fh) as certzip:
+        fullchains = [ name for name in certzip.namelist() if name.endswith(u'_fullchain.pem') ]
+        if fullchains:
+            with certzip.open(fullchains[0]) as pem:
+                return pem.read()
+        else:
+            raise RuntimeError('No fullchain file found in zip from certinext.')
+
 def msg_to_pem(msg):
     urls = set()
     for part in msg.walk():
         payload = part.get_payload(decode=True)
         if payload is not None:
+            try:
+                maybe_zip = io.BytesIO(payload)
+                if zipfile.is_zipfile(maybe_zip):
+                    return extract_certinext_zip(maybe_zip)
+            except:
+                pass
             try:
                 payload_str = payload.decode(part.get_content_charset("us-ascii"))
             except:
@@ -182,12 +197,6 @@ def msg_to_pem(msg):
             r = s.post('https://us.certinext.io/downloadSubscriberCertificate', data={'x': certinext_x}, verify=True)
             if r.status_code == 200:
                 # ...as a zip file, of course.
-                with zipfile.ZipFile(io.BytesIO(r.content)) as certzip:
-                    fullchains = [ name for name in certzip.namelist() if name.endswith(u'_fullchain.pem') ]
-                    if fullchains:
-                        with certzip.open(fullchains[0]) as pem:
-                            return pem.read()
-                    else:
-                        raise RuntimeError('No fullchain file found in zip from certinext.')
+                return extract_certinext_zip(io.BytesIO(r.content))
     r.raise_for_status()
     raise RuntimeError("Got HTTP status %d" % r.status_code)
